@@ -1,15 +1,53 @@
+const DB_NAME = 'SmartTasksDB';
+const DB_VERSION = 1;
+
+function openDB() {
+    return new Promise((resolve, reject) => {
+        const request = indexedDB.open(DB_NAME, DB_VERSION);
+        request.onupgradeneeded = (e) => {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains('store')) {
+                db.createObjectStore('store');
+            }
+        };
+        request.onsuccess = (e) => resolve(e.target.result);
+        request.onerror = (e) => reject(e.target.error);
+    });
+}
+
+function idbGet(key) {
+    return openDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('store', 'readonly');
+        const store = tx.objectStore('store');
+        const request = store.get(key);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+    }));
+}
+
+function idbSet(key, value) {
+    return openDB().then(db => new Promise((resolve, reject) => {
+        const tx = db.transaction('store', 'readwrite');
+        const store = tx.objectStore('store');
+        const request = store.put(value, key);
+        request.onsuccess = () => resolve();
+        request.onerror = () => reject(request.error);
+    }));
+}
+
 class TaskManager {
     constructor() {
-        this.tasks = JSON.parse(localStorage.getItem('smart_tasks')) || [];
+        this.tasks = [];
         this.theme = localStorage.getItem('smart_tasks_theme') || 'light';
-        this.history = JSON.parse(localStorage.getItem('smart_tasks_history')) || [];
-        this.periodDays = JSON.parse(localStorage.getItem('smart_tasks_period_days')) || [];
-        this.notes = JSON.parse(localStorage.getItem('smart_tasks_notes')) || [];
+        this.history = [];
+        this.periodDays = [];
+        this.notes = [];
+        this.notifiedPeriods = []; // Para candado diario de alarma de periodo
         this.currentCalDate = new Date();
         this.currentEditId = null;
         this.maxZIndex = 110;
 
-        // Catálogo de sonidos
+        // Catálogo de sonidos por defecto
         this.soundCatalog = [
             { id: 'bell', name: '🔔 Campana', url: 'https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3' },
             { id: 'digital', name: '📟 Digital', url: 'https://assets.mixkit.co/active_storage/sfx/1003/1003-preview.mp3' },
@@ -21,7 +59,43 @@ class TaskManager {
         this.alarmSound = new Audio();
         this.alarmSound.loop = true;
         this.init();
-        this.renderNotes();
+        this.requestPersistentStorage();
+        this.loadLocalData().then(() => {
+            this.renderNotes();
+            this.render();
+            // Re-render period & populate selectors just in case data arrived late
+            this.populateSoundSelectors();
+            this.renderPeriod();
+        });
+    }
+
+    async requestPersistentStorage() {
+        if (navigator.storage && navigator.storage.persist) {
+            try { await navigator.storage.persist(); } catch (e) {}
+        }
+    }
+
+    async loadLocalData() {
+        // Migración automática de localStorage
+        const migKeys = ['smart_tasks', 'smart_tasks_history', 'smart_tasks_period_days', 'smart_tasks_notes'];
+        for (const k of migKeys) {
+            const old = localStorage.getItem(k);
+            if (old) {
+                try {
+                    await idbSet(k, JSON.parse(old));
+                    localStorage.removeItem(k);
+                } catch(e) {}
+            }
+        }
+        
+        this.tasks = (await idbGet('smart_tasks')) || [];
+        this.history = (await idbGet('smart_tasks_history')) || [];
+        this.periodDays = (await idbGet('smart_tasks_period_days')) || [];
+        this.notes = (await idbGet('smart_tasks_notes')) || [];
+        this.notifiedPeriods = (await idbGet('smart_tasks_notified_periods')) || [];
+        
+        const catalog = await idbGet('smart_tasks_sounds');
+        if (catalog && catalog.length > 0) this.soundCatalog = catalog;
     }
 
     init() {
@@ -136,8 +210,8 @@ class TaskManager {
         this.renderNotes();
     }
 
-    saveNotes() {
-        localStorage.setItem('smart_tasks_notes', JSON.stringify(this.notes));
+    async saveNotes() {
+        await idbSet('smart_tasks_notes', this.notes);
     }
 
     renderNotes() {
@@ -233,23 +307,21 @@ class TaskManager {
             const file = e.target.files[0];
             if (file && this.currentSelectingFor) {
                 const reader = new FileReader();
-                reader.onload = (event) => {
+                reader.onload = async (event) => {
                     const customUrl = event.target.result;
                     const newSound = { id: 'custom-' + Date.now(), name: '🎵 ' + file.name.substring(0, 10), url: customUrl };
 
-                    // Añadir al catálogo global
                     this.soundCatalog.push(newSound);
-
-                    // Actualizar todos los selectores para que incluyan el nuevo sonido
+                    await idbSet('smart_tasks_sounds', this.soundCatalog);
+                    
                     this.populateSoundSelectors();
-
-                    // Asignar el nuevo sonido al selector que lo pidió
                     this.currentSelectingFor.value = customUrl;
 
-                    // Reproducir prueba
                     const preview = new Audio(customUrl);
                     preview.play().catch(() => { });
-                    setTimeout(() => { preview.pause(); preview.currentTime = 0; }, 10000); // Límite de 10 segundos
+                    setTimeout(() => { preview.pause(); preview.currentTime = 0; }, 10000);
+                    
+                    fileInput.value = ''; // Limpiar input
                 };
                 reader.readAsDataURL(file);
             }
@@ -434,20 +506,51 @@ class TaskManager {
         const now = new Date();
         this.tasks.forEach(task => {
             const due = new Date(task.deadline);
-            // Usamos Math.round para mayor precisión en el segundo exacto
             const diffSecs = (due - now) / 1000;
             const diffMins = Math.floor(diffSecs / 60);
 
-            // Solo notificamos si estamos dentro de la ventana de 1 minuto del aviso
             [5, 3, 1, 0].forEach(min => {
                 if (diffMins === min && !task.notified.includes(min)) {
-                    // Verificamos que no sea una tarea ya pasada hace mucho tiempo
                     if (diffSecs > -30) {
                         this.triggerAlert(task, min);
                     }
                 }
             });
         });
+
+        // 7:00 AM y 7:00 PM (19:00) Chequeo diario de Periodo
+        const hr = now.getHours();
+        const min = now.getMinutes();
+        if ((hr === 7 || hr === 19) && min === 0) {
+            const key = `period_${now.getFullYear()}_${now.getMonth()}_${now.getDate()}_${hr}`;
+            if (!this.notifiedPeriods.includes(key)) {
+                this.notifiedPeriods.push(key);
+                idbSet('smart_tasks_notified_periods', this.notifiedPeriods);
+                this.triggerPeriodPredictionAlert();
+            }
+        }
+    }
+
+    triggerPeriodPredictionAlert() {
+        const prediction = this.calculatePrediction();
+        if (!prediction || prediction.futureStarts.length === 0) return;
+        
+        const now = new Date();
+        const nextStart = prediction.futureStarts.find(d => d > now);
+        if (!nextStart) return;
+
+        const diffTime = nextStart - now;
+        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+        let titleMsg = "Pronóstico Menstrual";
+        let msg = `Tu próximo ciclo llegaría en ${diffDays} días aprox. (${nextStart.toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })})`;
+
+        if ('serviceWorker' in navigator && Notification.permission === "granted") {
+            navigator.serviceWorker.ready.then(reg => {
+                reg.showNotification(titleMsg, { body: msg, icon: "./icon.png", vibrate: [200, 100, 200] });
+            });
+        } else if ("Notification" in window && Notification.permission === "granted") {
+            new Notification(titleMsg, { body: msg, icon: "./icon.png" });
+        }
     }
 
     triggerAlert(task, min) {
@@ -782,14 +885,14 @@ class TaskManager {
                 dayEl.classList.add('is-predicted');
             }
 
-            dayEl.addEventListener('click', () => {
+            dayEl.addEventListener('click', async () => {
                 if (this.periodDays.includes(dateStr)) {
                     this.periodDays = this.periodDays.filter(day => day !== dateStr);
                 } else {
                     this.periodDays.push(dateStr);
                     this.periodDays.sort();
                 }
-                localStorage.setItem('smart_tasks_period_days', JSON.stringify(this.periodDays));
+                await idbSet('smart_tasks_period_days', this.periodDays);
                 this.renderPeriod();
             });
 
@@ -856,9 +959,13 @@ class TaskManager {
         recognition.onend = () => { this.voiceBtn.textContent = '🎙️'; };
     }
 
-    save() {
-        localStorage.setItem('smart_tasks', JSON.stringify(this.tasks));
-        localStorage.setItem('smart_tasks_history', JSON.stringify(this.history));
+    async save() {
+        try {
+            await idbSet('smart_tasks', this.tasks);
+            await idbSet('smart_tasks_history', this.history);
+        } catch(e) {
+            console.error("Storage Error", e);
+        }
     }
 
     getStatusColor(deadline) {
