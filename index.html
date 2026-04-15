@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="es">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Smart Tasks | Mobile App</title>
+    <link rel="stylesheet" href="style.css">
+    <link rel="manifest" href="manifest.json">
+    <meta name="theme-color" content="#ffffff">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="white-translucent">
+    <link rel="apple-touch-icon" href="./icon.png">
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;800&display=swap" rel="stylesheet">
+</head>
+
+<body>
+    <div class="glass-background"></div>
+    <div class="app-container">
+        <header>
+            <div class="header-btns">
+                <!-- Botón de instalar (se muestra solo si es posible) -->
+                <button id="install-app-btn" class="btn-diag-icon"
+                    style="display: none; background: #10b981; margin-right: 0.5rem;" title="Instalar App">📲</button>
+                <button id="theme-toggle" class="btn-theme-corner">🌓</button>
+                <button id="help-install-btn" class="btn-diag-icon" title="Instalar">❓</button>
+            </div>
+            <div class="header-main">
+                <h1>Organiza tu vida conmigo</h1>
+                <p>Tu gestor de tareas inteligente</p>
+                <div class="header-btns">
+                    <button id="diag-btn" class="btn-diag-icon" title="Probar Alertas">⚙️</button>
+                </div>
+            </div>
+        </header>
+
+        <section id="form-overlay" class="form-overlay">
+            <div class="input-glass mobile-sheet">
+                <h2>Nueva Tarea</h2>
+                <div class="input-group">
+                    <input type="text" id="task-title" placeholder="¿Qué quieres hacer?">
+                    <button id="voice-btn" class="btn-voice">🎙️</button>
+                </div>
+                <input type="datetime-local" id="task-deadline">
+
+                <div class="field-group recurring-section">
+                    <label>Repetir en...</label>
+                    <div class="day-selector">
+                        <button type="button" class="day-btn" data-day="1">L</button>
+                        <button type="button" class="day-btn" data-day="2">M</button>
+                        <button type="button" class="day-btn" data-day="3">X</button>
+                        <button type="button" class="day-btn" data-day="4">J</button>
+                        <button type="button" class="day-btn" data-day="5">V</button>
+                        <button type="button" class="day-btn" data-day="6">S</button>
+                        <button type="button" class="day-btn" data-day="0">D</button>
+                    </div>
+                    <label class="daily-toggle">
+                        <input type="checkbox" id="task-daily-all"> Todos los días
+                    </label>
+                </div>
+
+                <div class="sound-config-section">
+                    <h4>🔔 Sonidos de Alerta</h4>
+                    <div class="sound-grid">
+                        <div class="sound-field">
+                            <label>5 min</label>
+                            <select id="sound-5m" class="sound-select"></select>
+                        </div>
+                        <div class="sound-field">
+                            <label>3 min</label>
+                            <select id="sound-3m" class="sound-select"></select>
+                        </div>
+                        <div class="sound-field">
+                            <label>1 min</label>
+                            <select id="sound-1m" class="sound-select"></select>
+                        </div>
+                        <div class="sound-field">
+                            <label>Final</label>
+                            <select id="sound-0m" class="sound-select"></select>
+                        </div>
+                    </div>
+                    <input type="file" id="audio-upload" accept="audio/*" style="display: none;">
+                </div>
+
+                <div class="form-actions">
+                    <button id="cancel-task-btn" class="btn-secondary">Cancelar</button>
+                    <button id="add-task-btn" class="btn-primary">Crear</button>
+                </div>
+            </div>
+        </section>
+
+        <main id="task-list" class="task-list-mobile view-section active">
+            <!-- Las tareas se cargarán aquí -->
+        </main>
+
+        <section id="history-view" class="view-section">
+            <div class="history-header">
+                <h2>Historial de Éxitos</h2>
+                <p>Tareas completadas</p>
+            </div>
+            <div id="history-list" class="history-list">
+                <!-- Tareas completadas aquí -->
+            </div>
+        </section>
+
+        <nav id="bottom-nav" class="bottom-nav">
+            <button id="nav-board" class="nav-item active">
+                <span class="nav-icon">📋</span>
+                <span class="nav-label">Tablero</span>
+            </button>
+            <button id="nav-history" class="nav-item">
+                <span class="nav-icon">📜</span>
+                <span class="nav-label">Historial</span>
+            </button>
+            <button id="nav-period" class="nav-item">
+                <span class="nav-icon">🌸</span>
+                <span class="nav-label">Periodo</span>
+            </button>
+            <button id="nav-draft" class="nav-item">
+                <span class="nav-icon">📝</span>
+                <span class="nav-label">Draft</span>
+            </button>
+        </nav>
+
+        <!-- Sección Draft (Quick Notes) -->
+        <section id="draft-view" class="view-section">
+            <h2 class="view-title">📝 Notas Rápidas</h2>
+            <div class="note-input-container">
+                <input type="text" id="note-text" placeholder="Escribe una nota rápida...">
+                <button id="add-note-btn" class="btn-icon">➕</button>
+            </div>
+            <div id="notes-list" class="notes-grid">
+                <!-- Las notas se cargarán aquí -->
+            </div>
+        </section>
+
+        <!-- Sección de Periodo / Menstruación Avanzada -->
+        <section id="period-view" class="view-section">
+            <h2 class="view-title">🌸 Calendario Femenino</h2>
+            <p class="view-instruction">Toca un día para marcar cuando te llegó.</p>
+
+            <div class="period-tracker-card calendar-container">
+                <div class="calendar-header">
+                    <button id="prev-month">◀</button>
+                    <h3 id="current-month-display">Marzo 2026</h3>
+                    <button id="next-month">▶</button>
+                </div>
+                <div class="calendar-weekdays">
+                    <div>L</div>
+                    <div>M</div>
+                    <div>X</div>
+                    <div>J</div>
+                    <div>V</div>
+                    <div>S</div>
+                    <div>D</div>
+                </div>
+                <div id="calendar-grid" class="calendar-grid"></div>
+
+                <div class="period-legend">
+                    <span class="dot period"></span> Sangrado
+                    <span class="dot predicted"></span> Predicción
+                </div>
+            </div>
+
+            <div class="period-tracker-card stats-container">
+                <h3>📊 Tu Comportamiento</h3>
+                <div id="period-chart" class="period-chart">
+                    <!-- Barras dinámicas -->
+                </div>
+                <div id="cycle-average" class="cycle-average">
+                    Calculando promedio...
+                </div>
+            </div>
+        </section>
+
+        <!-- Botón para subir el menú (Estilo iPhone Home) -->
+        <button id="nav-toggle-handle" class="nav-toggle-handle"></button>
+
+        <button id="fab" class="fab">+</button>
+
+        <div id="delete-zone" class="delete-zone">
+            <div class="delete-icon">✕</div>
+            <p>Soltar para borrar</p>
+        </div>
+    </div>
+
+    <!-- Modal de Edición -->
+    <div id="edit-modal" class="modal">
+        <div class="modal-content">
+            <h3>Actualizar Tarea</h3>
+            <input type="text" id="edit-title">
+            <input type="datetime-local" id="edit-deadline">
+
+            <div class="field-group recurring-section">
+                <label>Repetir en...</label>
+                <div class="day-selector" id="edit-day-selector">
+                    <button type="button" class="day-btn" data-day="1">L</button>
+                    <button type="button" class="day-btn" data-day="2">M</button>
+                    <button type="button" class="day-btn" data-day="3">X</button>
+                    <button type="button" class="day-btn" data-day="4">J</button>
+                    <button type="button" class="day-btn" data-day="5">V</button>
+                    <button type="button" class="day-btn" data-day="6">S</button>
+                    <button type="button" class="day-btn" data-day="0">D</button>
+                </div>
+            </div>
+
+            <div class="sound-config-section">
+                <h4>🔔 Cambiar Sonidos</h4>
+                <div class="sound-grid">
+                    <div class="sound-field">
+                        <label>5m</label>
+                        <select id="edit-sound-5m" class="sound-select"></select>
+                    </div>
+                    <div class="sound-field">
+                        <label>3m</label>
+                        <select id="edit-sound-3m" class="sound-select"></select>
+                    </div>
+                    <div class="sound-field">
+                        <label>1m</label>
+                        <select id="edit-sound-1m" class="sound-select"></select>
+                    </div>
+                    <div class="sound-field">
+                        <label>0m</label>
+                        <select id="edit-sound-0m" class="sound-select"></select>
+                    </div>
+                </div>
+            </div>
+
+            <div class="modal-actions">
+                <button id="cancel-edit">Cancelar</button>
+                <button id="save-edit">Guardar</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Guía de Instalación -->
+    <div id="help-modal" class="modal">
+        <div class="modal-content help-content">
+            <h3>🚀 Cómo Instalar Smart Tasks</h3>
+            <div class="help-content">
+                <p><strong>En Android/Chrome:</strong> Pulsa el botón 📲 arriba o en el menú de opciones elige "Instalar
+                    aplicación".</p>
+                <p><strong>En iPhone (Safari):</strong> Pulsa el botón <strong>Compartir</strong> (cuadrado con flecha)
+                    y elige <strong>"Añadir a pantalla de inicio"</strong>.</p>
+                <hr>
+                <p>✅ Recibe notificaciones incluso con la app cerrada.</p>
+                <p>✅ Úsala sin internet.</p>
+            </div>
+            <div class="help-item">
+                <h4>🦊 Firefox (Android)</h4>
+                <p>1. Mira la barra de dirección. Toca la <strong>casita con el "+"</strong> 🏠+.</p>
+                <p>2. Si no sale, toca los <strong>3 puntos</strong> -> <strong>"Instalar"</strong>.</p>
+            </div>
+            <h4>🍎 Safari (iPhone)</h4>
+            <p>1. Toca <strong>Compartir</strong> <span style="font-size: 1.2rem;">⎋</span> (abajo).</p>
+            <p>2. Elige <strong>"Añadir a pantalla de inicio"</strong>.</p>
+            <p><em>*Nota: Firefox en iPhone no deja instalar apps.</em></p>
+        </div>
+    </div>
+    </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+
+</html>
